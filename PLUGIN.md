@@ -1,7 +1,7 @@
 ---
 id: dictation
 name: Dictation
-version: 1.3.0
+version: 1.3.1
 author: Michael Hejazi
 api: 0
 default_on: false
@@ -54,6 +54,6 @@ Eligible projects get a free quota without setting up billing. Google may use fr
 
 ## What it touches
 
-Recording sends audio, vocabulary, chosen style, and your browser’s language tag to the selected provider. As you speak may use the browser vendor’s speech service.
+Recording sends audio, vocabulary (from your terms note, your agent's and thread's names, and capitalized words from the last eight messages in the open conversation), chosen style, and your browser’s language tag to the selected provider. As you speak may use the browser vendor’s speech service.
 
-Create terms note writes the configured terms note in your vault when you press the button. Existing notes open in Files.
+Create terms note reads your owner and agent names to seed the note and writes the configured terms note in your vault when you press the button. Existing notes open in Files.

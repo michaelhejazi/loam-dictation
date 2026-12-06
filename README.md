@@ -38,10 +38,10 @@ message or saving the file is still yours to do.
   its take-length ceiling, errs, or replies instead of transcribing, the server
   falls back automatically to Gemini verbatim transcription and notes quietly
   that a simpler transcription was used.
-- **Be understood.** It knows the names of your agents and threads, and the
-  terms in your dictation terms note with Record first. Create or open the
-  note from Names and terms in Dictation settings and add one name or term
-  per line.
+- **Be understood.** It knows the names of your agents and threads, capitalized
+  words from the last eight messages in the open conversation, and the terms in
+  your dictation terms note with Record first. Create or open the note from
+  Names and terms in Dictation settings and add one name or term per line.
 - **Record first, or watch it write as you speak.** Record first (the
   default) with a server key records the whole take, then returns it in your
   chosen style. As you speak uses your browser's own speech recognition and
@@ -98,8 +98,10 @@ Loam asks you to review that access when updating from 1.1 or earlier.
   your terms, and (on verbatim fallback) your browser’s language tag go there
   from this plugin's own server on your Loam, which holds the key.
 - **Your browser's recognition service**, in As you speak only.
-- **Conversation records, read only**: your agents' and threads' names, to
-  bias what it hears. It never sends a message for you.
+- **Conversation records, read only**: your agents' and threads' names, plus
+  capitalized words from the last eight messages in the open conversation, to
+  bias what it hears (and your owner and agent names when you click **Create
+  terms note**). It never sends a message for you.
 
 ### Settings
 
