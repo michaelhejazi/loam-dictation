@@ -5,7 +5,7 @@ import { createPreferences } from './settings.js'
 export function activate(loam) {
   loam.ui.styles.add('page/style.css')
   const store = createPreferences(loam.settings)
-  const guide = speechGuide(loam, 'dictation', 'Get tidier words with a free Gemini key')
+  const guide = speechGuide(loam, 'dictation', 'Get better transcripts with a free Gemini key')
   const suggestionKey = 'gemini-suggestion', settingsPath = '/plugins/dictation/settings'
   let provider = null, revision = 0, suggestion = null
   const dismissedKey = 'gemini-suggestion-dismissed'
@@ -116,7 +116,7 @@ export function activate(loam) {
     if (context.target !== 'file') return service.takeNoticeLine()
     const n = local.takeNotice
     if (!n) return suggestionFor(context)
-    return host.activeThread() ? null : loam.ui.h('div', { class: 'listnotice inline', role: 'status' }, loam.ui.h('span', { text: n.offer ? `${n.text} · ` : n.text }), n.offer ? loam.ui.h('button', { class: 'noticerow-act', type: 'button', text: n.offer.label, onclick: service.actOnNotice }) : null)
+    return host.activeThread() ? null : loam.ui.h('div', { class: 'listnotice inline', role: 'status', title: n.detail ?? n.offer?.detail ?? null }, loam.ui.h('span', { text: n.offer ? `${n.text} · ` : n.text }), n.offer ? loam.ui.h('button', { class: 'noticerow-act', type: 'button', text: n.offer.label, onclick: service.actOnNotice }) : null)
   } })
   loam.places.settings.section.add({ id: 'dictation', group: 'plugin', worksWithoutKeys: true, title: 'Dictation preferences', render: () => mounts.get('main').service.settingsDictation({ back: false }) })
   loam.events.on('field.reset', detail => { clearFieldSuggestion(detail); const service = at(detail)?.service; service?.discardTake(); service?.hush() })

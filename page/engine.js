@@ -1,9 +1,25 @@
 
+import { dictationStyle } from './settings.js'
+
 // This plugin's own server, through Loam's plugin gateway (server/app.js).
 const SERVER = '/x/dictation/'
+
+const PROCESSING_COPY = Object.freeze({
+  said: Object.freeze({ label: 'Transcribing…', aria: 'Transcribing the dictation' }),
+  clean: Object.freeze({ label: 'Cleaning…', aria: 'Cleaning the dictation' }),
+  rewrite: Object.freeze({ label: 'Rewriting…', aria: 'Rewriting the dictation' }),
+})
+const FALLBACK_NOTICE = Object.freeze({
+  clean: 'Transcribed as spoken — couldn’t clean this take. A faster key helps if this keeps happening.',
+  rewrite: 'Transcribed as spoken — couldn’t rewrite this take. A faster key helps if this keeps happening.',
+})
 // Mounted once. Cross-module state and operations are explicit host services.
 export function mount(host, { segmentedControl }) {
-const { screenKeeper, feel, playTone, recordMaxMs, recorderType, RECORD_BITS_PER_SECOND, recordPhase, pushLevel, levelOf, dictationVocabulary, vaultTerms, cleanTerm, mergeAt, LEVEL_BARS, clock, RECORD_MINUTES_MIN, RECORD_MINUTES_MAX, readField, caretPoint, setMarkdown, fetch, h, icon, longAgo } = host
+const { screenKeeper, feel, playTone, recordMaxMs, recorderType, RECORD_BITS_PER_SECOND, recordPhase, pushLevel, levelOf, takeWasFlat, dictationVocabulary, vaultTerms, cleanTerm, mergeAt, LEVEL_BARS, clock, RECORD_MINUTES_MIN, RECORD_MINUTES_MAX, readField, caretPoint, setMarkdown, fetch, h, icon, longAgo } = host
+
+function processingStyle(take) {
+  return dictationStyle(take?.style ?? host.state.dictation?.style)
+}
 
 
 // ---------------------------------------------------------------- dictation
@@ -250,7 +266,7 @@ async function startRecording(target) {
   // The cap is read at the press and kept with the take, so a change in
   // Settings while it records is the next take's and not this one's.
   const maxMs = recordMaxMs(host.state.dictation.maxMinutes)
-  const take = { mode: 'record', provider: host.provider?.(), phase: 'recording', target, caret, started: Date.now(), elapsed: 0, maxMs, levels: [], audio: null, retried: false, capture: {} }
+  const take = { mode: 'record', provider: host.provider?.(), phase: 'recording', target, caret, started: Date.now(), elapsed: 0, maxMs, levels: [], meter: { samples: 0, peak: 0 }, audio: null, retried: false, capture: {} }
   host.state.rec = take
   host.captureStarted()
   audioSessionType('play-and-record')
@@ -294,6 +310,7 @@ async function startRecording(target) {
     const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext
     if (Context) {
       here.context = new Context()
+      here.context.resume?.()?.catch?.(() => {})
       here.source = here.context.createMediaStreamSource(stream)
       here.analyser = here.context.createAnalyser()
       here.analyser.fftSize = 512
@@ -312,7 +329,7 @@ async function startRecording(target) {
     if (here.cancelled || host.state.rec?.capture !== take.capture) return
     const type = recorder.mimeType || mimeType || 'audio/webm'
     const audio = new Blob(here.chunks, { type })
-    host.state.rec = { ...host.state.rec, phase: 'cleaning', audio, elapsed: Date.now() - here.started }
+    host.state.rec = { ...host.state.rec, phase: 'cleaning', style: processingStyle(host.state.rec), audio, elapsed: Date.now() - here.started }
     host.schedule()
     transcribeTake()
   })
@@ -348,11 +365,13 @@ function tickRecording(here) {
   const elapsed = Date.now() - here.started
   const phase = recordPhase(elapsed, host.state.rec.maxMs)
   let level = 0
-  if (here.analyser) {
+  let meter = host.state.rec.meter
+  if (here.analyser && here.context?.state !== 'suspended') {
     here.analyser.getByteTimeDomainData(here.bytes)
     level = levelOf(here.bytes)
+    meter = { samples: (meter?.samples ?? 0) + 1, peak: Math.max(meter?.peak ?? 0, level) }
   }
-  host.state.rec = { ...host.state.rec, elapsed, levels: pushLevel(host.state.rec.levels, level) }
+  host.state.rec = { ...host.state.rec, elapsed, levels: pushLevel(host.state.rec.levels, level), meter }
   if (phase === 'closing' && !here.warned) {
     here.warned = true
     sense('closing', here)
@@ -370,7 +389,7 @@ function stopRecording() {
   if (!here) return
   // Final bytes arrive asynchronously. Playback and capture need not wait for
   // that event, much less for the network request that follows it.
-  if (host.state.rec) host.state.rec = { ...host.state.rec, phase: 'cleaning' }
+  if (host.state.rec) host.state.rec = { ...host.state.rec, phase: 'cleaning', style: processingStyle(host.state.rec) }
   try {
     if (here.recorder.state !== 'inactive') here.recorder.stop()
   } finally {
@@ -429,6 +448,8 @@ function vocabularyNow(extra = []) {
 async function transcribeTake() {
   const take = host.state.rec
   if (!take?.audio) return
+  const style = processingStyle(take)
+  if (!take.style) take.style = style
   const abort = typeof AbortController === 'function' ? new AbortController() : null
   take.abort = () => abort?.abort()
   take.noteTerms ??= await noteTermsFor(take)
@@ -442,7 +463,7 @@ async function transcribeTake() {
     const form = new FormData()
     form.append('audio', take.audio, 'take')
     form.append('terms', JSON.stringify(vocabularyNow(take.noteTerms)))
-    form.append('style', host.state.dictation.style ?? 'clean')
+    form.append('style', style)
     if (globalThis.navigator?.language) form.append('language', globalThis.navigator.language)
     const res = await fetch(`${SERVER}transcribe`, { method: 'POST', headers: take.provider ? { 'x-speech-provider': take.provider } : {}, body: form, signal: abort?.signal })
     const body = await res.json().catch(() => null)
@@ -473,21 +494,25 @@ async function transcribeTake() {
     }
     restoreField(take)
   } else if (words === '') {
-    say(TAKE_EMPTY, { act: 'again', label: 'Try again', target: take.target })
+    const empty = typeof takeWasFlat === 'function' && takeWasFlat(take.meter) ? TAKE_SILENT : TAKE_EMPTY
+    say(empty, { act: 'again', label: 'Try again', target: take.target })
     restoreField(take)
   } else {
     land(take, words)
-    // When the server fell back to verbatim transcription (or skipped the
-    // OpenAI cleanup pass), the words still land and a quiet line notes it.
-    if (fallback || (polish && polish.ran === false)) {
-      host.state.takeNotice = { text: 'Used a simpler transcription.', detail: fallback?.why ?? polish?.why ?? null, offer: null, quiet: true }
+    // When Clean or Rewrite could not run (server fell back to verbatim or
+    // OpenAI skipped cleanup), the words still land and a quiet line notes it.
+    if ((style === 'clean' || style === 'rewrite') && (fallback || (polish && polish.ran === false))) {
+      host.state.takeNotice = { text: FALLBACK_NOTICE[style], detail: fallback?.why ?? polish?.why ?? null, offer: null, quiet: true }
+      host.schedule()
     }
   }
 }
 
-const TAKE_FAILED = 'Couldn’t clean that take'
+const TAKE_FAILED = 'Couldn’t transcribe that take'
 
 const TAKE_EMPTY = 'Heard no words'
+
+const TAKE_SILENT = 'Your microphone picked up no sound'
 
 const NO_TERMS_NOTE = 'No terms note yet'
 
@@ -591,7 +616,8 @@ function actOnNotice() {
     pressMic(offer.target ?? 'draft')
     return
   }
-  host.state.rec = { ...offer.take, phase: 'cleaning', retried: true, abort: null }
+  host.state.rec = { ...offer.take, phase: 'cleaning', style: processingStyle(offer.take), retried: true, abort: null }
+  host.schedule()
   transcribeTake()
 }
 
@@ -729,6 +755,7 @@ function pressMic(target = 'draft') {
 // cancelled, as it is on the mic.
 function takeSurface(take) {
   const cleaning = take.phase === 'cleaning'
+  const processing = cleaning ? PROCESSING_COPY[processingStyle(take)] : null
   const closing = take.mode === 'record' && !cleaning && recordPhase(take.elapsed, take.maxMs) !== 'recording'
   const still = (e) => e.preventDefault?.()
   const middle =
@@ -762,9 +789,9 @@ function takeSurface(take) {
       class: `take ${take.mode} ${take.phase}${closing ? ' closing' : ''}`,
       key: 'take',
       role: 'group',
-      'aria-label': cleaning ? 'Cleaning the dictation' : 'Dictating',
+      'aria-label': cleaning ? processing.aria : 'Dictating',
     },
-    h('span', { class: 'take-clock', text: cleaning ? 'Cleaning…' : clock(take.elapsed) }),
+    h('span', { class: 'take-clock', text: cleaning ? processing.label : clock(take.elapsed) }),
     middle,
     h(
       'span',
@@ -863,12 +890,12 @@ const MODES = [
   {
     id: 'record',
     label: 'Record first',
-    note: 'Finish speaking, then get a tidied transcript.',
+    note: 'Finish speaking, then transcribe in your chosen style.',
   },
   {
     id: 'browser',
     label: 'As you speak',
-    note: 'Words appear as you speak, without tidying or help from your terms note.',
+    note: 'Words appear as you speak, without your chosen style or terms note.',
   },
 ]
 
