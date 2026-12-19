@@ -160,6 +160,12 @@ const AUDIO_REPLY_OPENINGS = [
   /^(?:transcript|transcription|note|notes|changes)\s*:/i,
   /^(?:there (?:is|was|appears to be) no (?:speech|audio|words|spoken)|no (?:speech|words|audio) (?:was )?(?:detected|found|heard|spoken)|the audio (?:is silent|contains no (?:speech|words)))/i,
   /<\/?(?:transcript|terms)>/i,
+  // The model's own working notes printed as text (12-18: "The speaker mentions:",
+  // "Let's transcribe accurately:", "Check audio details:", "0:05 "that has been…"").
+  /^(?:the )?speaker (?:mentions|says|said|is saying|talks about|describes)\s*:$/i,
+  /^let(?:'s| us) transcribe\b.*:$/i,
+  /^(?:check|checking|re-?check(?:ing)?|listen(?:ing)? again to) (?:the )?audio\b.*:$/i,
+  /^\(?\d{1,2}:\d{2}(?::\d{2})?\)?\s*[-–—]?\s*["“]/,
 ]
 
 // Extra openings usable when comparing against a known raw transcript (two-pass).
