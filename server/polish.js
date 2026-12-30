@@ -4,7 +4,7 @@
 // prompt carries the chosen style and the full terms list (`audioPrompt`,
 // `flashBody`), checked by `guardAudio()` against empty output or assistant
 // replies before landing. If Flash is slow, errs or trips the guard,
-// `transcribe.js` falls back to `gemini-3.5-transcribe` verbatim.
+// `transcribe.js` falls back to `gemini-transcribe-1` verbatim.
 //
 // With OpenAI (`gpt-transcribe` has no modes), "As I said it" returns the
 // transcript directly, while "Clean" and "Rewrite" run a second text pass

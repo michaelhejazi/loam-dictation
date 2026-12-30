@@ -1,7 +1,7 @@
 ---
 id: dictation
 name: Dictation
-version: 1.4.1
+version: 1.4.2
 author: Michael Hejazi
 api: 0
 default_on: false
